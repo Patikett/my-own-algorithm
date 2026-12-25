@@ -1,0 +1,116 @@
+settings:
+  language: hu
+  default_engine: local
+  fallback_enabled: false
+  default_model: gemini-3.5-flash-lite
+  max_items_per_category: 5
+  max_per_source_in_cat: 2
+  summarize_short_or_foreign: false
+  promo_stop_markers: []
+  promo_prefix_patterns: []
+  local_llm:
+    base_url: http://172.17.0.1:11434
+    candidate_urls:
+    - http://172.17.0.1:11434
+    - http://127.0.0.1:11434
+    - http://localhost:11434
+    model: my-own-algorithm
+    timeout_sec: 180
+  search:
+    provider: duckduckgo
+    region: hu-hu
+    max_results: 4
+algorithm_weights:
+  content_type_weights:
+    short_news: 1.0
+    deep_analysis: 1.0
+    podcast: 1.0
+    youtube_video: 1.0
+    sports_update: 1.0
+  freshness_decay:
+    under_6h: 1.0
+    under_24h: 1.0
+    under_72h: 1.0
+    older: 1.0
+  freshness_bonus_recent: 1.0
+  summary_leak_rules: []
+  topic_boosts:
+    example_positive_keyword: 1.0
+  topic_penalties:
+    example_negative_keyword: -1.0
+fixtures:
+  timezone: UTC
+  summary_label: SUMMARY
+  summary_url: ''
+  top_leagues_label: NEXT 24H FIXTURES
+  national_team_label: NEXT 24H NATIONAL TEAMS
+  top_leagues:
+    tv_map_url: ''
+    tv_strip_regex: ''
+    leagues: []
+    team_aliases: {}
+  national_teams: {}
+categories:
+- name: Example Podcasts
+  type: podcast
+  max_items: 5
+  max_per_source: 2
+  max_age_hours: 48
+  sources:
+  - label: Example Podcast
+    rss_url: https://example.com/podcast.rss
+    affinity: 1.0
+    preferred_format: podcast
+    lang: hu
+- name: Example Domestic News
+  type: domestic
+  max_items: 5
+  max_per_source: 2
+  max_age_hours: 48
+  exclude_url_parts:
+  - /example-excluded-section/
+  exclude_keywords:
+  - example_excluded_keyword
+  exclude_patterns: []
+  sources:
+  - label: Example News Portal
+    rss_url: https://example.com/rss
+    query: site:example.com
+    affinity: 1.0
+    preferred_format: short_news
+    lang: hu
+- name: Example Videos
+  type: youtube
+  max_items: 5
+  max_age_hours: 48
+  sources:
+  - label: Example Video Channel
+    youtube_channel_id: UCxxxxxxxxxxxxxxxxxxxxxx
+    query: site:youtube.com
+    affinity: 1.0
+    preferred_format: youtube_video
+    lang: hu
+- name: Example International
+  type: international
+  max_items: 5
+  max_age_hours: 48
+  sources:
+  - label: Example World Portal
+    rss_url: https://example.org/world/rss.xml
+    query: site:example.org
+    affinity: 1.0
+    preferred_format: short_news
+    lang: en
+- name: Example Sports
+  type: sports
+  max_items: 5
+  max_age_hours: 48
+  exclude_keywords:
+  - example_sport_filter
+  sources:
+  - label: Example Sports Portal
+    rss_url: https://example.org/sport/rss.xml
+    query: sports
+    affinity: 1.0
+    preferred_format: sports_update
+    lang: hu

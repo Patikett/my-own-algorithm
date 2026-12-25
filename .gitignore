@@ -1,0 +1,32 @@
+# Private configuration & local secrets
+config/interests.yaml
+config/*.local.yaml
+config/private*.yaml
+.env
+.env.*
+*.env
+*_env
+Modelfile
+*.Modelfile
+
+# Runtime data, logs, backups & generated reports
+data/
+output/
+*.db
+*.sqlite
+*.sqlite3
+*.jsonl
+*.log
+*.bak
+
+# Python & virtual environment
+__pycache__/
+*.py[cod]
+.venv/
+*.swp
+*.swo
+.*.swp
+.*.swo
+*~
+*.tmp
+config/.interests*
