@@ -5,6 +5,7 @@
 ## Local Model (`my-own-algorithm`)
 - Runs locally on Ollama (`OLLAMA_HOST`, default Docker bridge `http://172.17.0.1:11434`) on top of `gemma3:4b` (`temperature 0.0`, `top_k 1`, `repeat_penalty 1.02`, `num_predict 220`, English anti-hallucination system prompt with no concrete proper nouns).
 - Post-generation validation in `src/agents/curator.py` rejects outputs containing stray scripts, configured leak-rule violations (`summary_leak_rules` in `config/interests.yaml`), or altered/missing numeric values from the headline.
+- Invoked only when `summarize_short_or_foreign: true` (without `--no-ai-summary`) or when collecting sources without direct RSS/Atom feeds; otherwise excerpts pass through in their original language.
 
 ## Reference `Modelfile`
 ```dockerfile
