@@ -30,10 +30,15 @@ my-own-algorithm/
 ├── modelfile.md               # Reference guide for local Ollama model and ADC interactions
 ├── requirements.txt           # Python package dependencies
 ├── .gitignore                 # Exclusion rules for private config, secrets, data/, and output/
+├── LICENSE                    # MIT License
 ├── README.md                  # Repository overview and architecture
 ├── USER_GUIDE.en.md           # English user guide
 └── USER_GUIDE.hu.md           # Hungarian user guide (Felhasználói kézikönyv)
 ```
+
+## License
+
+This project is licensed under the [MIT License](LICENSE).
 
 > Note: Code and documentation in this repository were generated with AI assistance (Gemini).
 
