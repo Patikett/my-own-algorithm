@@ -336,7 +336,7 @@ def _fetch_national_team_fixtures(now: datetime, nat_cfg: Dict[str, Any]) -> Lis
     if sched_url:
         try:
             page = urllib.request.urlopen(urllib.request.Request(sched_url, headers=_HEADERS), timeout=10).read().decode("utf-8", errors="ignore")
-            plain = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " | ", page)))
+            plain = re.sub(r"(?:\s*\|\s*)+", " | ", re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " | ", page))))
             for m in re.finditer(r"(\d{2}:\d{2})\s*\|\s*([^|]{0,160})", plain):
                 tm_s, blk = m.group(1), m.group(2).strip()
                 bl_low = blk.lower()
