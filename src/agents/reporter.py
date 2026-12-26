@@ -80,10 +80,11 @@ def _append_sports_block(tx: List[str], fixtures: List[Dict[str, str]] | None, f
     tx.append(f"  [{nat_lbl}]")
     if hu_fx:
         for m in hu_fx:
+            lg = f"[{m['league']}] " if m.get("league") else ""
             tv = f" | TV: {m['tv']}" if m.get("tv") else ""
-            tx.append(f"    • {m['kickoff']} | {m['match']}{tv}")
+            tx.append(f"    • {m['kickoff']} | {lg}{m['match']}{tv}")
     else:
-        tx.append("    • A következő 24 órában nincs kiírt válogatott mérkőzés/verseny.")
+        tx.append("    • A következő 24 órában nincs kiírt válogatott vagy egyéni verseny.")
     tx.append("")
 
 

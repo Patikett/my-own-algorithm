@@ -263,6 +263,14 @@ def _match_tv_channel(match_name: str, date_hu: str, tv_rows: List[Dict[str, str
     return ""
 
 
+def _match_fixture_label(text: str, sport_rx, nat_rx, indiv_sport_rx, indiv_rx, team_lbl: str, indiv_lbl: str) -> str:
+    if sport_rx and nat_rx and sport_rx.search(text) and nat_rx.search(text):
+        return team_lbl
+    if indiv_sport_rx and indiv_rx and indiv_sport_rx.search(text) and indiv_rx.search(text):
+        return indiv_lbl
+    return ""
+
+
 def _fetch_national_team_fixtures(now: datetime, nat_cfg: Dict[str, Any]) -> List[Dict[str, str]]:
     if not nat_cfg:
         return []
@@ -271,60 +279,63 @@ def _fetch_national_team_fixtures(now: datetime, nat_cfg: Dict[str, Any]) -> Lis
     title_kw = str(nat_cfg.get("rss_title_keyword") or "").lower()
     max_age_h = float(nat_cfg.get("rss_max_age_hours", 20))
     tv_label = str(nat_cfg.get("schedule_tv_label") or "TV")
-    lg_label = str(nat_cfg.get("league_label") or "Válogatott")
+    team_lbl = str(nat_cfg.get("team_league_label") or nat_cfg.get("league_label") or "Csapat")
+    indiv_lbl = str(nat_cfg.get("individual_league_label") or "Egyéni")
     skip_terms = [str(x).lower() for x in (nat_cfg.get("skip_terms") or [])]
-
-    youth_rx = re.compile(str(nat_cfg["youth_exclude_regex"]), re.I) if nat_cfg.get("youth_exclude_regex") else None
-    sport_rx = re.compile(str(nat_cfg["sport_filter_regex"]), re.I) if nat_cfg.get("sport_filter_regex") else None
-    nat_rx = re.compile(str(nat_cfg["team_filter_regex"]), re.I) if nat_cfg.get("team_filter_regex") else None
-    if not (sport_rx and nat_rx):
+    sub_prefixes = tuple(str(x).lower() for x in (nat_cfg.get("subheading_prefixes") or []))
+    c = lambda k: re.compile(str(nat_cfg[k]), re.I) if nat_cfg.get(k) else None
+    youth_rx, sport_rx, nat_rx = c("youth_exclude_regex"), c("sport_filter_regex"), c("team_filter_regex")
+    indiv_sport_rx, indiv_rx = c("individual_sport_filter_regex"), c("individual_filter_regex")
+    if not ((sport_rx and nat_rx) or (indiv_sport_rx and indiv_rx)):
         return []
-
     out: List[Dict[str, str]] = []
     seen_keys: set[str] = set()
-
     if rss_url:
         try:
-            rows = fetch_feed(rss_url, limit=35)
-            for r in rows:
+            for r in fetch_feed(rss_url, limit=35):
                 if title_kw and title_kw not in r["title"].lower():
                     continue
                 pub_raw = r.get("published_at") or ""
-                if pub_raw:
-                    age_h = (datetime.now(timezone.utc) - datetime.fromisoformat(pub_raw.replace("Z", "+00:00"))).total_seconds() / 3600.0
-                    if age_h > max_age_h:
-                        continue
-                req = urllib.request.Request(r["url"], headers=_HEADERS)
-                with urllib.request.urlopen(req, timeout=10) as resp:
-                    page = resp.read().decode("utf-8", errors="ignore")
-                plain = html.unescape(re.sub(r"<(?:br|p|/p|li|/li|div|/div|h\d|/h\d)[^>]*>", "\n", page, flags=re.I))
-                plain = re.sub(r"<[^>]+>", " ", plain)
+                if pub_raw and (datetime.now(timezone.utc) - datetime.fromisoformat(pub_raw.replace("Z", "+00:00"))).total_seconds() / 3600.0 > max_age_h:
+                    continue
+                page = urllib.request.urlopen(urllib.request.Request(r["url"], headers=_HEADERS), timeout=10).read().decode("utf-8", errors="ignore")
+                plain = re.sub(r"<[^>]+>", " ", html.unescape(re.sub(r"<(?:br|p|/p|li|/li|div|/div|h\d|/h\d)[^>]*>", "\n", page, flags=re.I)))
+                cur_sport = ""
                 for ln in plain.splitlines():
                     line = re.sub(r"\s+", " ", ln).strip()
-                    if len(line) < 12 or len(line) > 220 or (youth_rx and youth_rx.search(line)):
+                    if len(line) < 3 or len(line) > 220:
                         continue
-                    if re.search(r"\b\d{1,2}[:.]\d{2}\b", line) and nat_rx.search(line) and sport_rx.search(line):
-                        key = re.sub(r"\W+", "", line.lower())[:36]
-                        if key not in seen_keys:
-                            seen_keys.add(key)
-                            tm = re.search(r"(\d{1,2})[:.](\d{2})", line)
-                            tv_m = re.search(r"\(Tv:\s*([^)]+)\)", line, re.I)
-                            out.append({
-                                "group": "hu_national",
-                                "league": lg_label,
-                                "kickoff": f"{now.strftime('%Y-%m-%d')} {int(tm.group(1)):02d}:{tm.group(2)}" if tm else now.strftime("%Y-%m-%d"),
-                                "match": re.sub(r"\s*\(Tv:[^)]+\).*$", "", line, flags=re.I).strip(),
-                                "tv": tv_m.group(1).strip() if tv_m else "lásd műsor",
-                            })
+                    if not re.search(r"\b\d{1,2}[:.]\d{2}\b", line):
+                        ch = line.strip(" :-–—•")
+                        if 3 <= len(ch) <= 45 and ch == ch.upper() and re.search(r"[A-ZÁÉÍÓÖŐÚÜŰ]{3,}", ch):
+                            if (sport_rx and sport_rx.search(ch)) or (indiv_sport_rx and indiv_sport_rx.search(ch)):
+                                cur_sport = ch.capitalize()
+                            elif sub_prefixes and not ch.lower().startswith(sub_prefixes):
+                                cur_sport = ""
+                        continue
+                    ck = (cur_sport + " " + line) if (cur_sport and cur_sport.lower()[:5] not in line.lower()) else line
+                    if youth_rx and youth_rx.search(ck):
+                        continue
+                    ml = _match_fixture_label(ck, sport_rx, nat_rx, indiv_sport_rx, indiv_rx, team_lbl, indiv_lbl)
+                    if not ml:
+                        continue
+                    tm = re.search(r"(\d{1,2})[:.](\d{2})", line)
+                    hhmm = f"{int(tm.group(1)):02d}:{tm.group(2)}" if tm else "00:00"
+                    disp = re.sub(r"\s*\(Tv:[^)]+\).*$", "", line, flags=re.I).strip()
+                    core = re.sub(r"^\d{1,2}[:.]\d{2}\s*[-:–]?\s*", "", disp).lower()
+                    key = hhmm + "_" + re.sub(r"\W+", "", core)[:24]
+                    if key not in seen_keys:
+                        seen_keys.add(key)
+                        tv_m = re.search(r"\(Tv:\s*([^)]+)\)", line, re.I)
+                        full_d = (cur_sport + " – " + disp) if (cur_sport and cur_sport.lower()[:5] not in disp.lower()) else disp
+                        ko = now.strftime("%Y-%m-%d") + (" " + hhmm if tm else "")
+                        out.append({"group": "hu_national", "league": ml, "kickoff": ko, "match": full_d, "tv": tv_m.group(1).strip() if tv_m else "lásd műsor"})
                 break
         except Exception:
             pass
-
     if sched_url:
         try:
-            req = urllib.request.Request(sched_url, headers=_HEADERS)
-            with urllib.request.urlopen(req, timeout=10) as resp:
-                page = resp.read().decode("utf-8", errors="ignore")
+            page = urllib.request.urlopen(urllib.request.Request(sched_url, headers=_HEADERS), timeout=10).read().decode("utf-8", errors="ignore")
             plain = re.sub(r"\s+", " ", html.unescape(re.sub(r"<[^>]+>", " | ", page)))
             for m in re.finditer(r"(\d{2}:\d{2})\s*\|\s*([^|]{0,160})", plain):
                 tm_s, blk = m.group(1), m.group(2).strip()
@@ -334,22 +345,18 @@ def _fetch_national_team_fixtures(now: datetime, nat_cfg: Dict[str, Any]) -> Lis
                 yr_m = re.search(r"\((20\d{2})\)", blk)
                 if yr_m and int(yr_m.group(1)) < now.year:
                     continue
-                if (youth_rx and youth_rx.search(blk)) or not (nat_rx.search(blk) and sport_rx.search(blk)):
+                if youth_rx and youth_rx.search(blk):
                     continue
-                blk_key = re.sub(r"\W+", "", bl_low)[:24]
-                key = f"{tm_s}_{blk_key}"
+                ml = _match_fixture_label(blk, sport_rx, nat_rx, indiv_sport_rx, indiv_rx, team_lbl, indiv_lbl)
+                if not ml:
+                    continue
+                blk_clean = blk.replace("Élő", "").strip(" |-")
+                key = tm_s + "_" + re.sub(r"\W+", "", blk_clean.lower())[:24]
                 if key not in seen_keys:
                     seen_keys.add(key)
-                    out.append({
-                        "group": "hu_national",
-                        "league": lg_label,
-                        "kickoff": f"{now.strftime('%Y-%m-%d')} {tm_s}",
-                        "match": blk.replace("Élő", "").strip(" |-"),
-                        "tv": tv_label,
-                    })
+                    out.append({"group": "hu_national", "league": ml, "kickoff": now.strftime("%Y-%m-%d") + " " + tm_s, "match": blk_clean, "tv": tv_label})
         except Exception:
             pass
-
     return sorted(out, key=lambda x: x["kickoff"])
 
 

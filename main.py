@@ -52,7 +52,7 @@ def main() -> None:
         return
     if args.add_source or args.remove_source:
         print("[FORRÁSOK] Konfiguráció frissítése:")
-        for m in manage_sources(config_path=args.config, add_source=args.add_source, remove_source=args.remove_source, cat_scope=args.cat or "domestic", fmt=args.fmt, aff=args.aff, src_lang=args.lang, verify=not args.no_verify):
+        for m in manage_sources(config_path=args.config, add_source=args.add_source, remove_source=args.remove_source, cat_scope=args.cat, fmt=args.fmt, aff=args.aff, src_lang=args.lang, verify=not args.no_verify):
             print(f"  - {m}")
         if not (args.set_format or args.add_boost or args.add_penalty or args.add_exclude or args.remove_kw):
             return
@@ -69,7 +69,7 @@ def main() -> None:
             add_boost=args.add_boost,
             add_penalty=args.add_penalty,
             add_exclude=args.add_exclude,
-            cat_scope=args.cat,
+            cat_scope=args.cat or "domestic",
             remove_kw=args.remove_kw,
         ):
             print(f"  - {m}")
@@ -140,7 +140,7 @@ def main() -> None:
             summarize_ai=False, save_last_feed=False,
         )
         tx_o = run_reporter_agent(
-            cur, mode_label="SZIMULÁCIÓ (offline v0.9.13 - minta linkek)",
+            cur, mode_label="SZIMULÁCIÓ (offline v0.9.15 - minta linkek)",
             output_dir=args.output_dir, suffix="sim", config_path=args.config,
         )
         print(f"[SZIMULÁCIÓ] Kész -> TXT={tx_o}")
