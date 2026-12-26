@@ -7,6 +7,7 @@ from src.client import get_genai_client
 from src.local_llm import resolve_local_profile, resolve_web_backend
 from src.mailer import send_feed_email
 from src.rss_fetcher import configure_rss_fetcher, fetch_next_24h_fixtures
+from src.source_manager import manage_sources
 from src.storage import FeedStorage
 
 
@@ -20,8 +21,14 @@ def main() -> None:
     p.add_argument("--add-boost", nargs="+", metavar="SZÓ[:SÚLY]", help="Pozitív kulcsszó felvétele/módosítása (alap: +1.00)")
     p.add_argument("--add-penalty", nargs="+", metavar="SZÓ[:SÚLY]", help="Negatív kulcsszó felvétele/módosítása (alap: -2.00)")
     p.add_argument("--add-exclude", nargs="+", metavar="SZÓ", help="Kizáró szó felvétele a --cat által jelölt kategóriába")
-    p.add_argument("--cat", default="domestic", help="Célkategória --add-exclude esetén (podcast, domestic, youtube, international, sports, all vagy vesszővel pl. domestic,youtube)")
+    p.add_argument("--cat", default=None, help="Célkategória --add-exclude esetén (podcast, domestic, youtube, international, sports, all vagy vesszővel pl. domestic,youtube)")
     p.add_argument("--set-format", nargs="+", metavar="TÍPUS:SÚLY", help="Formátumszorzó állítása (pl. TÍPUS:SÚLY)")
+    p.add_argument("--add-source", action="append", nargs=2, metavar=("NÉV", "FORRÁS"), help="Forrás felvétele (RSS URL, @handle, UC... vagy YT link)")
+    p.add_argument("--remove-source", nargs="+", metavar="NÉV", help="Forrás törlése név, URL vagy ID alapján")
+    p.add_argument("--fmt", default=None, help="Formátum --add-source esetén")
+    p.add_argument("--aff", type=float, default=None, help="Kezdő alap súly --add-source esetén (alap: 1.00)")
+    p.add_argument("--lang", default=None, help="Forrás nyelve --add-source esetén (alap: hu)")
+    p.add_argument("--no-verify", action="store_true", help="Élő ellenőrzés kihagyása --add-source esetén")
     p.add_argument("--remove-kw", nargs="+", metavar="SZÓ", help="Kulcsszó törlése a pozitív, negatív és kizáró listákból")
     p.add_argument("--profile", action="store_true", help="Aktív forrássúlyok, kulcsszavak és szavazatszám áttekintése")
     p.add_argument("--email", action="store_true", help="Az elkészült TXT riport elküldése e-mailben is")
@@ -43,6 +50,12 @@ def main() -> None:
         for m in apply_feedback(args.feedback or [], args.dislike or [], config_path=args.config):
             print(f"  - {m}")
         return
+    if args.add_source or args.remove_source:
+        print("[FORRÁSOK] Konfiguráció frissítése:")
+        for m in manage_sources(config_path=args.config, add_source=args.add_source, remove_source=args.remove_source, cat_scope=args.cat or "domestic", fmt=args.fmt, aff=args.aff, src_lang=args.lang, verify=not args.no_verify):
+            print(f"  - {m}")
+        if not (args.set_format or args.add_boost or args.add_penalty or args.add_exclude or args.remove_kw):
+            return
     if args.set_format:
         print("[FORMÁTUMOK] Konfiguráció frissítése:")
         for m in manage_formats(config_path=args.config, set_format=args.set_format):
@@ -127,7 +140,7 @@ def main() -> None:
             summarize_ai=False, save_last_feed=False,
         )
         tx_o = run_reporter_agent(
-            cur, mode_label="SZIMULÁCIÓ (offline v0.9.12 - minta linkek)",
+            cur, mode_label="SZIMULÁCIÓ (offline v0.9.13 - minta linkek)",
             output_dir=args.output_dir, suffix="sim", config_path=args.config,
         )
         print(f"[SZIMULÁCIÓ] Kész -> TXT={tx_o}")

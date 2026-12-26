@@ -22,6 +22,7 @@ my-own-algorithm/
 │   ├── ddg_search.py          # Web search wrapper (ddgs / optional Tavily API)
 │   ├── local_llm.py           # Ollama profiles (custom-modelfile, local-cpu) & JSON parsing
 │   ├── mailer.py              # Optional SMTP email delivery (.env / ALGO_EXTRA_ENV_FILE)
+│   ├── source_manager.py      # Add/remove YouTube, news portal & podcast sources via CLI
 │   ├── rss_fetcher.py         # RSS/RDF/YouTube Atom reader, HTTP check, promo stripper, sentence trim & 24h fixtures
 │   └── storage.py             # Local SQLite history with URL + 7-day normalized title dedup (data/feed_history.db)
 ├── output/                    # Daily dated .txt feed reports (git-ignored)
