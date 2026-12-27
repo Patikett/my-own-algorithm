@@ -12,7 +12,7 @@
 Score formula: `Score = max(1, (affinity * content_type_weight * freshness_factor * 3) + keywords)`. Each item displays its full calculation breakdown.
 - **Source affinity voting (`±0.01`):** `python3 main.py --feedback 1 3 5 --dislike 2 8` (updates the affinity value of each source directly in `config/interests.yaml` within `0.10-3.00`, does not auto-alter keywords, and logs votes in `data/feedback_log.jsonl`).
 - **Format multiplier CLI:** `--set-format TYPE:WEIGHT` (updates or adds a format multiplier in `0.10-5.00`).
-- **Keyword management CLI:** `--add-boost WORD[:WEIGHT]` (default `+1.00`), `--add-penalty WORD[:WEIGHT]` (default `-2.00`), `--add-exclude WORD --cat {podcast|domestic|youtube|international|sports|all}` (or comma-separated, e.g. `cat1,cat2`), and `--remove-kw WORD`.
+- **Keyword management CLI:** `--add-boost WORD[:WEIGHT]` (default `+1.00`), `--add-penalty WORD[:WEIGHT]` (default `-2.00`), `--add-exclude WORD --cat {podcast|domestic|youtube|international|sports|all}` (or comma-separated, e.g. `cat1,cat2`), `--remove-boost WORD`, `--remove-penalty WORD`, `--remove-exclude WORD` (optional `--cat`), and `--remove-kw WORD` (removes from all lists).
 - **Source management CLI:** `--add-source NAME SOURCE` (RSS URL, `@handle`, `UC...`, or YT URL; optional `--cat`, `--fmt`, `--aff`, `--lang`, `--no-verify`) and `--remove-source NAME` (optional `--cat`).
 - **Inspect active profile (sources, formats, keywords):** `python3 main.py --profile`
 - **Offline / live checks:** `--dry-run`, `--simulate`, `--check-sources`, `--no-ai-summary`, `--max-per-cat`, `--suffix`, `--config`, `--output-dir`.

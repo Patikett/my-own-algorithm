@@ -229,6 +229,32 @@ def manage_keywords(
     return msgs or ["Nem történt kulcsszó-módosítás."]
 
 
+def remove_scoped_keywords(config_path="config/interests.yaml", remove_boost=None, remove_penalty=None, remove_exclude=None, cat_scope="all"):
+    cfg = _load_yaml(config_path)
+    if not cfg: return [f"Nem található: {config_path}"]
+    aw = cfg.setdefault("algorithm_weights", {})
+    msgs, changed = [], False
+    for lbl, sec, items in (("topic_boosts", aw.get("topic_boosts") or {}, remove_boost), ("topic_penalties", aw.get("topic_penalties") or {}, remove_penalty)):
+        for raw in items or []:
+            k = raw.strip().lower()
+            hit = next((x for x in list(sec.keys()) if str(x).strip().lower() == k), None)
+            if hit is not None: sec.pop(hit, None); changed = True; msgs.append(f"[TÖRÖLVE] {hit} -> {lbl}")
+            else: msgs.append(f"[NEM TALÁLHATÓ] {raw} -> {lbl}")
+    scopes = {x.strip().lower() for x in (cat_scope or "all").split(",") if x.strip()}
+    for raw in remove_exclude or []:
+        k, rc = raw.strip().lower(), []
+        for c in cfg.get("categories") or []:
+            ct, cn = str(c.get("type") or "").lower(), str(c.get("name") or "").lower()
+            if "all" in scopes or ct in scopes or cn in scopes:
+                ex = c.get("exclude_keywords") or []
+                nx = [x for x in ex if str(x).strip().lower() != k]
+                if len(nx) < len(ex): c["exclude_keywords"] = nx; rc.append(str(c.get("type")))
+        if rc: changed = True; rs = ", ".join(rc); msgs.append(f"[TÖRÖLVE] {raw} -> exclude ({rs})")
+        else: msgs.append(f"[NEM TALÁLHATÓ] {raw} -> exclude ({cat_scope})")
+    if changed: _save_yaml(config_path, cfg)
+    return msgs or ["Nincs módosítás."]
+
+
 def manage_formats(config_path: str = "config/interests.yaml", set_format: List[str] | None = None) -> List[str]:
     cfg = _load_yaml(config_path)
     if not cfg: return [f"Nem található: {config_path}"]

@@ -18,6 +18,7 @@
 - `--add-boost SZÓ[:SÚLY]` / `--add-penalty SZÓ[:SÚLY]`: Pozitív (alap `+1.00`) vagy negatív (alap `-2.00`) kulcsszó felvétele/módosítása.
 - `--add-exclude SZÓ --cat KATEGÓRIA`: Kizáró szó hozzáadása (`podcast`, `domestic`, `youtube`, `international`, `sports`, `all`, vagy vesszővel pl. `cat1,cat2`).
 - `--remove-kw SZÓ`: Kulcsszó eltávolítása a pozitív, negatív és kizáró listákból.
+- `--remove-boost SZÓ` / `--remove-penalty SZÓ` / `--remove-exclude SZÓ`: Törlés célzottan csak a pozitív, negatív vagy kizáró listából (utóbbinál opcionális `--cat`).
 - `--add-source NÉV FORRÁS`: YouTube-csatorna (`@handle`, `UC...`, videó/playlist URL), hírportál vagy podcast RSS felvétele (opcionális: `--cat`, `--fmt`, `--aff`, `--lang`, `--no-verify`).
 - `--remove-source NÉV`: Forrás törlése név, URL vagy ID alapján (opcionális `--cat` szűkítéssel).
 - `--profile`: Aktív forrássúlyok, formátumszorzók, kulcsszavak és naplózott szavazatszám áttekintése.
