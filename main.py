@@ -21,7 +21,7 @@ def main() -> None:
     p.add_argument("--add-boost", nargs="+", metavar="SZÓ[:SÚLY]", help="Pozitív kulcsszó felvétele/módosítása (alap: +1.00)")
     p.add_argument("--add-penalty", nargs="+", metavar="SZÓ[:SÚLY]", help="Negatív kulcsszó felvétele/módosítása (alap: -2.00)")
     p.add_argument("--add-exclude", nargs="+", metavar="SZÓ", help="Kizáró szó felvétele a --cat által jelölt kategóriába")
-    p.add_argument("--cat", default=None, help="Célkategória --add-exclude esetén (podcast, domestic, youtube, international, sports, all vagy vesszővel pl. domestic,youtube)")
+    p.add_argument("--cat", default=None, help="Célkategória --add-exclude / --remove-exclude / --add-source / --remove-source esetén (podcast, domestic, youtube, international, sports, all vagy vesszővel pl. domestic,youtube)")
     p.add_argument("--set-format", nargs="+", metavar="TÍPUS:SÚLY", help="Formátumszorzó állítása (pl. TÍPUS:SÚLY)")
     p.add_argument("--add-source", action="append", nargs=2, metavar=("NÉV", "FORRÁS"), help="Forrás felvétele (RSS URL, @handle, UC... vagy YT link)")
     p.add_argument("--remove-source", nargs="+", metavar="NÉV", help="Forrás törlése név, URL vagy ID alapján")
@@ -149,7 +149,7 @@ def main() -> None:
             summarize_ai=False, save_last_feed=False,
         )
         tx_o = run_reporter_agent(
-            cur, mode_label="SZIMULÁCIÓ (offline v0.9.17 - minta linkek)",
+            cur, mode_label="SZIMULÁCIÓ (offline v0.9.18 - minta linkek)",
             output_dir=args.output_dir, suffix="sim", config_path=args.config,
         )
         print(f"[SZIMULÁCIÓ] Kész -> TXT={tx_o}")

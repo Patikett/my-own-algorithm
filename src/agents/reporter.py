@@ -1,4 +1,12 @@
-import shlex, textwrap
+from collections import defaultdict
+from datetime import datetime
+from pathlib import Path
+import shlex
+import textwrap
+from typing import Any, Dict, List, Tuple
+import yaml
+from src.rss_fetcher import strip_promo_sallang
+
 
 def _cli_prefix() -> str:
     root = Path(__file__).resolve().parents[2]
@@ -8,12 +16,6 @@ def _cli_prefix() -> str:
         cd_arg = shlex.quote(str(root))
     act = ". .venv/bin/activate && " if (root / ".venv" / "bin" / "activate").exists() else ""
     return f"cd {cd_arg} && {act}python3 main.py"
-from collections import defaultdict
-from datetime import datetime
-from pathlib import Path
-from typing import Any, Dict, List, Tuple
-import yaml
-from src.rss_fetcher import strip_promo_sallang
 
 _TYPE_HU = {
     "video_report": "Videós riport",
@@ -159,7 +161,7 @@ def _build_sources_footer(cfg: Dict[str, Any], err: str, sep_main: str, sep_sub:
         if ex_p: any_pat = True; lines.append(_wrap_list(f"  [{ct}] minta (regex): ", ex_p))
     if not any_pat: lines.append("  [regex minta]: (nincs aktív regex szűrő)")
     cli = _cli_prefix()
-    lines.extend(["  -> kizárás: a címben (sportnál a címben + összefoglalóban) szereplő tiltott kifejezés pontozás előtt kizárja a tételt.", "  -> url_kizárás: ha a cikk URL útvonalában szerepel a részlet (pl. /kizart-rovat/), a tétel kimarad.", f"  -> minta (regex): szóhatáros szabály az exclude_patterns alatt (pl. \\bszó\\w*\\b), hogy ne tiltson részsztringet.", "", "Képlet: Pont = max(1, (alap × formátumszorzó × frissesség × 3) + kulcsszavak)", "Formátumszorzók módosítása:", "  A szorzó a tartalomtípus súlyát állítja a képletben (új típus is megadható, 0.10–5.00 között).", "  Egyedi forrás alapértelmezett típusa a config/interests.yaml preferred_format (fmt) mezőjében állítható.", f"  Paranccsal:  {cli} --set-format TÍPUS:SÚLY", "  Kézzel:      config/interests.yaml -> algorithm_weights.content_type_weights", "", "Bemásolható parancsok (hideg terminálból indítva):", "  [Forrás alap súlyának ±0.01 módosítása a napi riport sorszámai alapján]", f"    {cli} --feedback 1 3 --dislike 2 4", "  [Pozitív kulcsszó felvétele (alap +1.00 pt) / törlése csak innen]", f"    {cli} --add-boost SZÓ[:SÚLY]", f"    {cli} --remove-boost SZÓ", "  [Negatív kulcsszó felvétele (alap -2.00 pt) / törlése csak innen]", f"    {cli} --add-penalty SZÓ[:SÚLY]", f"    {cli} --remove-penalty SZÓ", "  [Tiltószó (kizárás) felvétele / törlése csak innen kategóriánként]", f"    {cli} --add-exclude SZÓ --cat KATEGÓRIA", f"    {cli} --remove-exclude SZÓ --cat KATEGÓRIA", "  [Törlés mindhárom listából egyszerre / aktív profil megtekintése]", f"    {cli} --remove-kw SZÓ", f"    {cli} --profile", "", "Források felvétele / törlése (YouTube, hírportál, podcast):", "  [Hírportál RSS felvétele (--lang hu/en, --aff kezdő súly, --fmt formátum)]", f"    {cli} --add-source \"Név\" \"RSS_URL\" --cat domestic --lang hu --aff 1.0", "  [Podcast RSS felvétele]", f"    {cli} --add-source \"Név\" \"PODCAST_RSS_URL\" --cat podcast --lang hu --aff 1.0", "  [YouTube-csatorna felvétele (@handle, UC... ID, videó- vagy playlist-URL)]", f"    {cli} --add-source \"Név\" \"@handle_vagy_UC_ID_vagy_YT_URL\" --cat youtube --aff 1.0", "  [Meglévő forrás törlése név, URL vagy ID alapján]", f"    {cli} --remove-source \"Név\" --cat KATEGÓRIA", "  (--cat opcionális; --remove-exclude alapból minden kategóriában keres; --no-verify kihagyja az élő ellenőrzést.)"])
+    lines.extend(["  -> kizárás: a címben (sportnál a címben + összefoglalóban) szereplő tiltott kifejezés pontozás előtt kizárja a tételt.", "  -> url_kizárás: ha a cikk URL útvonalában szerepel a részlet (pl. /kizart-rovat/), a tétel kimarad.", "  -> minta (regex): szóhatáros szabály az exclude_patterns alatt (pl. \\bszó\\w*\\b), hogy ne tiltson részsztringet.", "", "Képlet: Pont = max(1, (alap × formátumszorzó × frissesség × 3) + kulcsszavak)", "Formátumszorzók módosítása:", "  A szorzó a tartalomtípus súlyát állítja a képletben (új típus is megadható, 0.10–5.00 között).", "  Egyedi forrás alapértelmezett típusa a config/interests.yaml preferred_format (fmt) mezőjében állítható.", f"  Paranccsal:  {cli} --set-format TÍPUS:SÚLY", "  Kézzel:      config/interests.yaml -> algorithm_weights.content_type_weights", "", "Bemásolható parancsok (hideg terminálból indítva):", "  [Forrás alap súlyának ±0.01 módosítása a napi riport sorszámai alapján]", f"    {cli} --feedback 1 3 --dislike 2 4", "  [Pozitív kulcsszó felvétele (alap +1.00 pt) / törlése csak innen]", f"    {cli} --add-boost SZÓ[:SÚLY]", f"    {cli} --remove-boost SZÓ", "  [Negatív kulcsszó felvétele (alap -2.00 pt) / törlése csak innen]", f"    {cli} --add-penalty SZÓ[:SÚLY]", f"    {cli} --remove-penalty SZÓ", "  [Tiltószó (kizárás) felvétele / törlése csak innen kategóriánként]", f"    {cli} --add-exclude SZÓ --cat KATEGÓRIA", f"    {cli} --remove-exclude SZÓ --cat KATEGÓRIA", "  [Törlés mindhárom listából egyszerre / aktív profil megtekintése]", f"    {cli} --remove-kw SZÓ", f"    {cli} --profile", "", "Források felvétele / törlése (YouTube, hírportál, podcast):", "  [Hírportál RSS felvétele (--lang hu/en, --aff kezdő súly, --fmt formátum)]", f"    {cli} --add-source \"Név\" \"RSS_URL\" --cat domestic --lang hu --aff 1.0", "  [Podcast RSS felvétele]", f"    {cli} --add-source \"Név\" \"PODCAST_RSS_URL\" --cat podcast --lang hu --aff 1.0", "  [YouTube-csatorna felvétele (@handle, UC... ID, videó- vagy playlist-URL)]", f"    {cli} --add-source \"Név\" \"@handle_vagy_UC_ID_vagy_YT_URL\" --cat youtube --aff 1.0", "  [Meglévő forrás törlése név, URL vagy ID alapján]", f"    {cli} --remove-source \"Név\" --cat KATEGÓRIA", "  (--cat opcionális; --remove-exclude alapból minden kategóriában keres; --no-verify kihagyja az élő ellenőrzést.)"])
     return lines
 
 

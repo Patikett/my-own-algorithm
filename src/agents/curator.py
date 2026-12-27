@@ -31,12 +31,18 @@ def _title_bigrams(title: str) -> set[tuple[str, str]]:
     return {(words[i][:5], words[i + 1][:5]) for i in range(len(words) - 1) if len(words[i]) + len(words[i + 1]) >= 6}
 
 
-def _is_topic_duplicate(title: str, source_label: str, kept_entries: List[tuple[str, set[str], set[tuple[str, str]]]]) -> bool:
+def _is_topic_duplicate(title: str, source_label: str, kept_entries: List[tuple], summary: str = "") -> bool:
     toks = _title_tokens(title)
     if not toks:
         return False
     bgs = _title_bigrams(title)
-    for k_src, kt, kbg in kept_entries:
+    clean_sum = strip_promo_sallang(summary or "")
+    btoks = _title_tokens(f"{title} {clean_sum}") if clean_sum else toks
+    bbgs = _title_bigrams(f"{title} {clean_sum}") if clean_sum else bgs
+    for entry in kept_entries:
+        k_src, kt, kbg = entry[0], entry[1], entry[2]
+        kbt = entry[3] if len(entry) >= 4 else kt
+        kbbg = entry[4] if len(entry) >= 5 else kbg
         inter = toks & kt
         if len(inter) >= 3:
             return True
@@ -46,6 +52,14 @@ def _is_topic_duplicate(title: str, source_label: str, kept_entries: List[tuple[
             return True
         if source_label == k_src and (len(toks) <= 3 or len(kt) <= 3) and (bgs & kbg):
             return True
+        if clean_sum or len(entry) >= 4:
+            b_inter, b_bg_inter = btoks & kbt, bbgs & kbbg
+            if len(btoks) >= 6 and len(kbt) >= 6 and len(b_inter) >= 5 and len(b_bg_inter) >= 2 and (len(b_inter) / min(len(btoks), len(kbt))) >= 0.45:
+                return True
+            if len(toks) >= 5 and len(toks & kbt) >= 5 and len(bgs & kbbg) >= 2 and (len(toks & kbt) / len(toks)) >= 0.55:
+                return True
+            if len(kt) >= 5 and len(kt & btoks) >= 5 and len(kbg & bbgs) >= 2 and (len(kt & btoks) / len(kt)) >= 0.55:
+                return True
     return False
 
 
@@ -136,7 +150,7 @@ def apply_feedback(likes: List[int], dislikes: List[int] | None = None, config_p
             if target is None:
                 msgs.append(f"[{tag}] #{idx:02d} {src_lbl} -> nem található a config/interests.yaml-ban")
                 continue
-            old_aff = float(target.get("affinity", 1.5))
+            old_aff = float(target.get("affinity", 1.0))
             new_aff = round(max(0.10, min(3.00, old_aff + 0.01 * sign)), 2)
             target["affinity"] = new_aff
             changed = True
@@ -284,7 +298,7 @@ def get_profile_report(config_path: str = "config/interests.yaml") -> str:
     for c in cfg.get("categories") or []:
         lines.append(f"\n[{c.get('name')}]")
         for s in c.get("sources") or []:
-            lines.append(f"  • {s.get('label'):<48} alap={float(s.get('affinity', 1.5)):.2f}")
+            lines.append(f"  • {s.get('label'):<48} alap={float(s.get('affinity', 1.0)):.2f}")
     aw = cfg.get("algorithm_weights") or {}
     tb = sorted((aw.get("topic_boosts") or {}).items(), key=lambda x: float(x[1]), reverse=True)
     tp = sorted((aw.get("topic_penalties") or {}).items(), key=lambda x: float(x[1]))
@@ -400,13 +414,13 @@ def run_curator_agent(
             continue
         ul, tl_low = u.lower(), (it.get("title") or "").lower()
         sum_low = (it.get("summary") or "").lower()
-        if any(ep in ul for ep in (it.get("exclude_url_parts") or [])):
+        if any(str(ep).lower() in ul for ep in (it.get("exclude_url_parts") or [])):
             continue
         if _is_future_dated_title(it.get("title") or ""):
             continue
         ex_kws = it.get("exclude_keywords") or []
         check_blob = f"{tl_low} {sum_low}" if it.get("cat_type") == "sports" else tl_low
-        if any(ek in check_blob for ek in ex_kws):
+        if any(str(ek).lower() in check_blob for ek in ex_kws):
             continue
         if any(re.search(pat, check_blob, flags=re.I) for pat in (it.get("exclude_patterns") or [])):
             continue
@@ -416,7 +430,7 @@ def run_curator_agent(
             continue
         seen.add(u)
         ctype = _detect_type(it)
-        aff = float(it.get("affinity", 1.5))
+        aff = float(it.get("affinity", 1.0))
         cw = float(ct_w.get(ctype, 1.0))
         u6, u24 = float(decay.get("under_6h", 1.0)), float(decay.get("under_24h", 1.0))
         u72, old_f = float(decay.get("under_72h", 1.0)), float(decay.get("older", 1.0))
@@ -460,11 +474,13 @@ def run_curator_agent(
         for r in rows:
             sl = r.get("source_label", "")
             rt = r.get("title", "")
-            if sc_map[sl] >= cat_src_cap or global_src_cnt[sl] >= 2 or _is_topic_duplicate(rt, sl, global_kept):
+            rsum = strip_promo_sallang(r.get("summary", "") or "")
+            if sc_map[sl] >= cat_src_cap or global_src_cnt[sl] >= 2 or _is_topic_duplicate(rt, sl, global_kept, summary=rsum):
                 continue
             sc_map[sl] += 1
             global_src_cnt[sl] += 1
-            global_kept.append((sl, _title_tokens(rt), _title_bigrams(rt)))
+            full_r = f"{rt} {rsum}" if rsum else rt
+            global_kept.append((sl, _title_tokens(rt), _title_bigrams(rt), _title_tokens(full_r), _title_bigrams(full_r)))
             picked_cat.append(r)
             if len(picked_cat) >= cap:
                 break
