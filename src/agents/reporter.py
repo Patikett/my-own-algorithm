@@ -88,6 +88,18 @@ def _append_sports_block(tx: List[str], fixtures: List[Dict[str, str]] | None, f
             tx.append(f"    • {m['kickoff']} | {lg}{m['match']}{tv}{src}")
     else:
         tx.append("    • A következő 24 órában nincs kiírt válogatott vagy egyéni verseny.")
+    off_cals = fx_cfg.get("official_calendars") or []
+    nt_cfg = fx_cfg.get("national_teams") or {}
+    sched_u = str(nt_cfg.get("schedule_url") or "").strip()
+    sched_l = str(nt_cfg.get("schedule_source_label") or "Élő TV-műsoroldal").strip()
+    if sched_u or off_cals:
+        tx.append("  [HITELES SPORTMENETREND & HIVATALOS SZÖVETSÉGI VERSENYNAPTÁRAK]")
+        if sched_u:
+            tx.append(f"    • {sched_l}: {sched_u}")
+        for cal in off_cals:
+            cn, cu = str(cal.get("name") or "").strip(), str(cal.get("url") or "").strip()
+            if cu:
+                tx.append(f"    • {cn}: {cu}" if cn else f"    • {cu}")
     tx.append("")
 
 
