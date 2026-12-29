@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+import threading, time
 import urllib.error, urllib.parse, urllib.request
 from typing import Any, Dict, List, Literal, Optional
 from google import genai
@@ -6,14 +7,17 @@ from google.genai import types
 from pydantic import BaseModel, Field
 from src.ddg_search import search_web
 from src.local_llm import resolve_local_profile, resolve_web_backend, run_local_json
-from src.rss_fetcher import fetch_feed, resolve_yt_channel_id
+from src.rss_fetcher import fetch_feed, fetch_feed_with_status, resolve_yt_channel_id
+
+_GOOGLE_SEM = threading.Semaphore(2)
+_GOOGLE_HOSTS = ("youtube.com", "youtu.be", "news.google.com")
 
 
 class CollectedEntry(BaseModel):
     title: str = Field(description="Headline or video title")
     url: str = Field(description="Direct URL to article or video")
     summary: str = Field(description="Concise 2-sentence summary in target language")
-    content_type: Literal["video_report", "deep_analysis", "youtube_video", "sports_update", "short_news"] = Field(default="short_news")
+    content_type: Literal["video_report", "deep_analysis", "youtube_video", "youtube_short", "sports_update", "podcast", "short_news", "interview", "opinion", "explainer", "live_stream", "newsletter"] = Field(default="short_news")
 
 
 class CollectedBatch(BaseModel):
@@ -77,7 +81,16 @@ def _grounding_urls(resp: Any) -> List[str]:
     return out
 
 
-def collect_via_feed(cat: dict, src: dict, limit: int) -> List[Dict[str, Any]]:
+def _fetch_throttled(url: str, limit: int, attempts: int = 2, backoff_sec: float = 0.9) -> tuple[List[Dict[str, Any]], str]:
+    host = urllib.parse.urlsplit(url).netloc.lower()
+    if any(h in host for h in _GOOGLE_HOSTS):
+        with _GOOGLE_SEM:
+            time.sleep(0.25)
+            return fetch_feed_with_status(url, limit=limit, attempts=attempts, backoff_sec=backoff_sec)
+    return fetch_feed_with_status(url, limit=limit, attempts=attempts, backoff_sec=backoff_sec)
+
+
+def collect_via_feed_with_status(cat: dict, src: dict, limit: int, attempts: int = 2, backoff_sec: float = 0.9) -> tuple[List[Dict[str, Any]], str]:
     feed_url = src.get("rss_url")
     pl_id = src.get("youtube_playlist_id")
     yt_id = src.get("youtube_channel_id")
@@ -85,22 +98,29 @@ def collect_via_feed(cat: dict, src: dict, limit: int) -> List[Dict[str, Any]]:
         yt_id = resolve_yt_channel_id(src["youtube_handle"])
     kws = [k.lower() for k in (src.get("include_keywords") or [])]
     fetch_lim = max(limit * 4, 15) if kws else limit
-    rows, tag = [], "rss_feed"
+    rows, tag, err = [], "rss_feed", ""
     if pl_id:
-        rows = fetch_feed(f"https://www.youtube.com/feeds/videos.xml?playlist_id={pl_id}", limit=fetch_lim)
+        rows, err = _fetch_throttled(f"https://www.youtube.com/feeds/videos.xml?playlist_id={pl_id}", limit=fetch_lim, attempts=attempts, backoff_sec=backoff_sec)
         tag = "youtube_shorts_atom"
     if not rows and yt_id:
-        rows = fetch_feed(f"https://www.youtube.com/feeds/videos.xml?channel_id={yt_id}", limit=fetch_lim)
+        rows, err = _fetch_throttled(f"https://www.youtube.com/feeds/videos.xml?channel_id={yt_id}", limit=fetch_lim, attempts=attempts, backoff_sec=backoff_sec)
         tag = "youtube_atom"
     if not rows and feed_url:
-        rows = fetch_feed(feed_url, limit=fetch_lim)
+        rows, err = _fetch_throttled(feed_url, limit=fetch_lim, attempts=attempts, backoff_sec=backoff_sec)
         tag = "rss_feed"
+    if not rows and not err:
+        err = "nincs érvényes feed-URL/csatorna-ID"
     if kws and rows:
-        rows = [r for r in rows if any(k in f"{r['title']} {r['summary']}".lower() for k in kws)][:limit]
+        rows = [r for r in rows if any(k in (r["title"] + " " + r["summary"]).lower() for k in kws)][:limit]
     else:
         rows = rows[:limit]
     pref = src.get("preferred_format", "short_news")
-    return [_build_item(cat, src, r["title"], r["url"], r["summary"], r.get("published_at", ""), pref, tag) for r in rows]
+    items = [_build_item(cat, src, r["title"], r["url"], r["summary"], r.get("published_at", ""), pref, tag) for r in rows]
+    return items, ("" if items else (err or "üres feed (0 egyezés)"))
+
+
+def collect_via_feed(cat: dict, src: dict, limit: int) -> List[Dict[str, Any]]:
+    return collect_via_feed_with_status(cat, src, limit)[0]
 
 
 def collect_via_gemini(client: genai.Client, model_id: str, cat: dict, src: dict, lang: str, limit: int) -> List[Dict[str, Any]]:
@@ -150,7 +170,7 @@ def collect_via_local(local_cfg: dict, search_cfg: dict, cat: dict, src: dict, l
     return res
 
 
-def run_collector_agent(client: Optional[genai.Client], engine: str, fallback: bool, model_id: str, local_cfg: dict, search_cfg: dict, categories: List[dict], lang: str, max_per_cat: int) -> List[Dict[str, Any]]:
+def run_collector_agent(client: Optional[genai.Client], engine: str, fallback: bool, model_id: str, local_cfg: dict, search_cfg: dict, categories: List[dict], lang: str, max_per_cat: int, warnings_out: Optional[List[Dict[str, str]]] = None) -> List[Dict[str, Any]]:
     feed_jobs, ai_jobs, cat_map = [], [], {}
     for cat in categories:
         cname = cat["name"]
@@ -164,15 +184,47 @@ def run_collector_agent(client: Optional[genai.Client], engine: str, fallback: b
             else:
                 ai_jobs.append((cat, src, lim))
 
+    failed_jobs = []
     with ThreadPoolExecutor(max_workers=6) as ex:
-        futs = [(cat, src, lim, ex.submit(collect_via_feed, cat, src, lim)) for cat, src, lim in feed_jobs]
+        futs = [(cat, src, lim, ex.submit(collect_via_feed_with_status, cat, src, lim)) for cat, src, lim in feed_jobs]
         for cat, src, lim, fut in futs:
-            rows = fut.result()
+            cn, sl = cat["name"], src["label"]
+            try:
+                rows, err = fut.result()
+            except Exception as exc:
+                rows, err = [], f"{type(exc).__name__}: {str(exc)[:60]}"
             if rows:
-                print(f"  [Agent 1: Collector] {cat['name']} -> {src['label']} ({rows[0]['engine_used']}: {len(rows)} items)")
-                cat_map[cat["name"]].extend(rows)
+                eng = rows[0]["engine_used"]
+                print(f"  [Agent 1: Collector] {cn} -> {sl} ({eng}: {len(rows)} items)")
+                cat_map[cn].extend(rows)
             else:
-                print(f"  [Agent 1: Collector] [FIGYELEM] Üres vagy elérhetetlen feed: {src['label']} (kihagyva, nincs dátum nélküli DDG-fallback)")
+                failed_jobs.append((cat, src, lim, err))
+
+    if failed_jobs:
+        print(f"  [Agent 1: Collector] [RETRY] {len(failed_jobs)} feed újrapróbálása (2.5s várakozás után, szekvenciálisan)...")
+        time.sleep(2.5)
+        t0 = time.monotonic()
+        for cat, src, lim, prev_err in failed_jobs:
+            cn, sl = cat["name"], src["label"]
+            if time.monotonic() - t0 > 90:
+                print(f"  [Agent 1: Collector] [FIGYELEM] Üres vagy elérhetetlen feed: {sl} ({prev_err}; retry-limit)")
+                if warnings_out is not None:
+                    warnings_out.append({"category": cn, "cat_type": cat.get("type", ""), "source": sl, "reason": prev_err})
+                continue
+            time.sleep(0.4)
+            try:
+                rows, err = collect_via_feed_with_status(cat, src, lim, attempts=2, backoff_sec=1.5)
+            except Exception as exc:
+                rows, err = [], f"{type(exc).__name__}: {str(exc)[:60]}"
+            if rows:
+                eng = rows[0]["engine_used"]
+                print(f"  [Agent 1: Collector] [RETRY-OK] {cn} -> {sl} ({eng}: {len(rows)} items)")
+                cat_map[cn].extend(rows)
+            else:
+                reason = err or prev_err or "ismeretlen hiba"
+                print(f"  [Agent 1: Collector] [FIGYELEM] Üres vagy elérhetetlen feed: {sl} ({reason})")
+                if warnings_out is not None:
+                    warnings_out.append({"category": cn, "cat_type": cat.get("type", ""), "source": sl, "reason": reason})
 
     for cat, src, lim in ai_jobs:
         print(f"  [Agent 1: Collector] {cat['name']} -> {src['label']} ({engine})...")

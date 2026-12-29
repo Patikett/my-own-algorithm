@@ -149,7 +149,7 @@ def main() -> None:
             summarize_ai=False, save_last_feed=False,
         )
         tx_o = run_reporter_agent(
-            cur, mode_label="SZIMULÁCIÓ (offline v0.9.18 - minta linkek)",
+            cur, mode_label="SZIMULÁCIÓ (offline v0.9.19 - minta linkek)",
             output_dir=args.output_dir, suffix="sim", config_path=args.config,
         )
         print(f"[SZIMULÁCIÓ] Kész -> TXT={tx_o}")
@@ -173,7 +173,8 @@ def main() -> None:
                 raise
             print(f"[FIGYELMEZTETÉS] ADC kliens nem elérhető ({exc}).")
 
-    raw = run_collector_agent(client, engine, fb, mid, lcfg, scfg, cats, lang, max_cat)
+    feed_warnings: list = []
+    raw = run_collector_agent(client, engine, fb, mid, lcfg, scfg, cats, lang, max_cat, warnings_out=feed_warnings)
     curated = run_curator_agent(
         raw, weights, storage,
         max_per_cat=max_cat, max_per_source_in_cat=max_per_src_cat,
@@ -185,8 +186,12 @@ def main() -> None:
     tx_o = run_reporter_agent(
         curated, mode_label=mlabel, output_dir=args.output_dir,
         suffix=sfx, fixtures=fixtures, config_path=args.config,
+        feed_warnings=feed_warnings,
     )
     print(f"\nRiport elkészült: TXT={tx_o} (új: {len(curated['fresh_items'])} db)")
+    if feed_warnings:
+        wn = len(feed_warnings)
+        print(f"[FIGYELEM] Elérhetetlen/üres feedek: {wn} db (részletek a riport fejlécében)")
     if args.email:
         send_feed_email(tx_o)
 

@@ -172,6 +172,7 @@ def run_reporter_agent(
     suffix: str = "",
     fixtures: List[Dict[str, str]] | None = None,
     config_path: str = "config/interests.yaml",
+    feed_warnings: List[Dict[str, str]] | None = None,
 ) -> Path:
     tx_p = get_dated_path(output_dir, suffix, "txt")
     now = datetime.now().strftime("%Y-%m-%d %H:%M")
@@ -187,6 +188,14 @@ def run_reporter_agent(
         f"Visszajelzés (±0.01 alap): {_cli_prefix()} --feedback 1 3 5 --dislike 2 4",
         sep_main,
     ]
+    if feed_warnings:
+        tx.append(f"[FIGYELEM] Elérhetetlen vagy üres források ({len(feed_warnings)} db):")
+        for w in feed_warnings:
+            cat_lbl = str(w.get("category") or w.get("cat_type") or "-")
+            src_lbl = str(w.get("source") or "-")
+            rsn = str(w.get("reason") or "ismeretlen hiba")
+            tx.append(f"  • {src_lbl} [{cat_lbl}] — {rsn}")
+        tx.append(sep_sub)
     by_cat: Dict[str, List[Dict[str, Any]]] = defaultdict(list)
     for it in fresh:
         by_cat[it["category"]].append(it)
@@ -209,6 +218,25 @@ def run_reporter_agent(
             tx.append(f"    Link:   {it['url']}")
             tx.append("")
 
+    warn_by_cat: Dict[str, int] = defaultdict(int)
+    for w in feed_warnings or []:
+        ct = str(w.get("cat_type") or "")
+        if ct:
+            warn_by_cat[ct] += 1
+    for c in cfg.get("categories") or []:
+        ct = str(c.get("type") or "")
+        cn = str(c.get("name") or ct)
+        if ct == "sports" or cn in by_cat:
+            continue
+        wc = warn_by_cat.get(ct, 0)
+        if ct == "youtube" or wc > 0:
+            tx.extend(["", f">>> {cn.upper()} (0 db új tétel)", sep_sub])
+            tot_c = len(c.get("sources") or [])
+            if wc > 0:
+                tx.append(f"  • [FIGYELEM] {wc}/{tot_c} forrás elérhetetlen vagy üres volt (részletek a fejlécben).")
+            else:
+                tx.append("  • Az elmúlt 24 órában nem jelent meg új tétel.")
+            tx.append("")
     if not sport_rendered:
         sport_name = next(
             (str(c.get("name") or "") for c in (cfg.get("categories") or []) if c.get("type") == "sports"),

@@ -115,20 +115,39 @@ def resolve_yt_channel_id(handle: str) -> Optional[str]:
     return None
 
 
-def fetch_feed(url: str, limit: int = 6) -> List[Dict[str, Any]]:
-    root = None
-    for attempt in range(2):
+def fetch_feed_with_status(url: str, limit: int = 6, attempts: int = 2, backoff_sec: float = 0.9) -> tuple[List[Dict[str, Any]], str]:
+    root, last_err = None, ""
+    for attempt in range(max(1, attempts)):
+        wait_s = min(backoff_sec * (2 ** attempt), 6.0)
         try:
             req = urllib.request.Request(url, headers=_HEADERS)
             with urllib.request.urlopen(req, timeout=12) as r:
                 data = r.read()
-            root = ET.fromstring(data)
-            break
-        except Exception:
-            if attempt == 0:
-                time.sleep(0.9)
+            try:
+                root = ET.fromstring(data)
+                if root.tag.rsplit("}", 1)[-1].lower() == "html":
+                    last_err = "XML helyett HTML (consent/rate-limit)"
+                    root = None
+                else:
+                    last_err = ""
+                    break
+            except ET.ParseError as pe:
+                head = data[:300].decode("utf-8", "ignore").lower()
+                if any(m in head for m in ("<html", "consent", "unusual traffic", "/sorry/")):
+                    last_err = "XML helyett HTML (consent/rate-limit)"
+                else:
+                    last_err = f"XML hiba: {str(pe)[:60]}"
+        except urllib.error.HTTPError as e:
+            last_err = f"HTTP {e.code}"
+            ra = (e.headers.get("Retry-After") or "").strip() if getattr(e, "headers", None) else ""
+            if ra.isdigit():
+                wait_s = min(float(ra), 8.0)
+        except Exception as exc:
+            last_err = f"{type(exc).__name__}: {str(exc)[:60]}"
+        if attempt + 1 < attempts:
+            time.sleep(wait_s)
     if root is None:
-        return []
+        return [], last_err or "ismeretlen hiba"
     out: List[Dict[str, Any]] = []
     for el in root.iter():
         tag = el.tag.rsplit("}", 1)[-1].lower()
@@ -163,8 +182,11 @@ def fetch_feed(url: str, limit: int = 6) -> List[Dict[str, Any]]:
             out.append({"title": clean_title, "url": link, "summary": _clean(desc, 420), "published_at": pub})
             if len(out) >= limit:
                 break
-    return out
+    return out, ("" if out else "üres feed (0 tétel)")
 
+
+def fetch_feed(url: str, limit: int = 6) -> List[Dict[str, Any]]:
+    return fetch_feed_with_status(url, limit=limit)[0]
 
 def verify_article_url(url: str) -> str:
     try:
