@@ -202,18 +202,18 @@ def run_collector_agent(client: Optional[genai.Client], engine: str, fallback: b
 
     if failed_jobs:
         print(f"  [Agent 1: Collector] [RETRY] {len(failed_jobs)} feed újrapróbálása (2.5s várakozás után, szekvenciálisan)...")
-        time.sleep(2.5)
+        time.sleep(6.0)
         t0 = time.monotonic()
         for cat, src, lim, prev_err in failed_jobs:
             cn, sl = cat["name"], src["label"]
-            if time.monotonic() - t0 > 90:
+            if time.monotonic() - t0 > 150:
                 print(f"  [Agent 1: Collector] [FIGYELEM] Üres vagy elérhetetlen feed: {sl} ({prev_err}; retry-limit)")
                 if warnings_out is not None:
                     warnings_out.append({"category": cn, "cat_type": cat.get("type", ""), "source": sl, "reason": prev_err})
                 continue
             time.sleep(0.4)
             try:
-                rows, err = collect_via_feed_with_status(cat, src, lim, attempts=2, backoff_sec=1.5)
+                rows, err = collect_via_feed_with_status(cat, src, lim, attempts=2, backoff_sec=2.0)
             except Exception as exc:
                 rows, err = [], f"{type(exc).__name__}: {str(exc)[:60]}"
             if rows:

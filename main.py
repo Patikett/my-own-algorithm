@@ -149,7 +149,7 @@ def main() -> None:
             summarize_ai=False, save_last_feed=False,
         )
         tx_o = run_reporter_agent(
-            cur, mode_label="SZIMULÁCIÓ (offline v0.9.21 - minta linkek)",
+            cur, mode_label="SZIMULÁCIÓ (offline v0.9.22 - minta linkek)",
             output_dir=args.output_dir, suffix="sim", config_path=args.config,
         )
         print(f"[SZIMULÁCIÓ] Kész -> TXT={tx_o}")

@@ -242,7 +242,7 @@ def run_reporter_agent(
         if ct == "sports" or cn in by_cat:
             continue
         wc = warn_by_cat.get(ct, 0)
-        if ct == "youtube" or wc > 0:
+        if ct in ("youtube", "podcast") or wc > 0:
             tx.extend(["", f">>> {cn.upper()} (0 db új tétel)", sep_sub])
             tot_c = len(c.get("sources") or [])
             if wc > 0:
